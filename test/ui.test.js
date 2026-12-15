@@ -5,6 +5,36 @@ const fs = require('node:fs');
 const M = require('../messages.js');
 const html = fs.readFileSync('index.html', 'utf8');
 const js = fs.readFileSync('script.js', 'utf8');
+test('an unreadable profile store survives saves until confirmed deletion succeeds', () => {
+  const vm = require('node:vm');
+  for (const original of ['{invalid', '']) {
+    let saved = original;
+    let approved = false;
+    let blocked = true;
+    const context = vm.createContext({
+      state: { profiles: [] }, importing: false, Core: require('../logic.js'), TextEncoder,
+      confirm: () => approved, t: key => key, notify() {}, updateUI() {},
+      document: { getElementById: () => ({}) },
+      localStorage: {
+        getItem: () => saved, setItem: (_, value) => { saved = value; },
+        removeItem: () => { if (blocked) throw new Error('denied'); saved = null; }
+      }
+    });
+    const storage = js.slice(js.indexOf('let profilesReadable'), js.indexOf('function exportJSON()'));
+    vm.runInContext(storage + '\nloadProfiles();', context);
+    assert.equal(context.saveProfiles(), false);
+    context.deleteProfiles();
+    assert.equal(context.saveProfiles(), false);
+    approved = true;
+    context.deleteProfiles();
+    assert.equal(context.saveProfiles(), false);
+    assert.equal(saved, original);
+    blocked = false;
+    context.deleteProfiles();
+    assert.equal(context.saveProfiles(), true);
+    assert.deepEqual(JSON.parse(saved), []);
+  }
+});
 test('dictionaries have equal keys and array lengths', () => {
   assert.deepEqual(Object.keys(M.ja).sort(), Object.keys(M.en).sort());
   for (const key of Object.keys(M.ja)) {

@@ -1178,17 +1178,22 @@
     }
   }
 
+  // Never replace an unreadable store with the session-only list. Only a
+  // successful, confirmed deletion lets us start a new store in this page.
+  let profilesReadable = true;
   function loadProfiles() {
     try {
       const saved = localStorage.getItem('keystroke_profiles');
-      if (saved) state.profiles = Core.parseProfiles(saved);
+      if (saved !== null) state.profiles = Core.parseProfiles(saved);
     } catch {
+      profilesReadable = false;
       state.profiles = [];
       notify('loadFailed');
     }
   }
 
   function saveProfiles() {
+    if (!profilesReadable) return false;
     try {
       const json = Core.exportProfiles(state.profiles);
       if (new TextEncoder().encode(json).length > Core.LIMITS.bytes) return false;
@@ -1203,6 +1208,7 @@
     if (state.running || importing || !confirm(t('deleteConfirm'))) return;
     try {
       localStorage.removeItem('keystroke_profiles');
+      profilesReadable = true;
       state.profiles = [];
       document.getElementById('comparison').textContent = '';
       notify('deleted');
@@ -1354,6 +1360,7 @@
 
   function deleteProfile(index) {
     if (state.running || importing || !state.profiles[index]) return;
+    if (!profilesReadable) { notify('deleteFailed'); return; }
     if (!confirm(t('deleteOneConfirm') + '\n' + state.profiles[index].name)) return;
     const next = state.profiles.filter((_, i) => i !== index);
     try {
